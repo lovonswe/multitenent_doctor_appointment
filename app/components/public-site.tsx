@@ -1,54 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import type { TenantConfig } from "../tenant-config";
+import { Icon } from "../_components/icon";
+import type { Publication, TenantConfig } from "../tenant-config";
 
-type IconName = "arrow" | "calendar" | "check" | "clock" | "mail" | "pin";
+function BrandMark({ tenant }: { tenant: TenantConfig }) {
+  if (tenant.brand.logo) {
+    return (
+      <Image
+        alt={tenant.brand.logo.alt}
+        className="tenant-logo"
+        height={tenant.brand.logo.height}
+        src={tenant.brand.logo.src}
+        unoptimized
+        width={tenant.brand.logo.width}
+      />
+    );
+  }
 
-function Icon({ name }: { name: IconName }) {
-  const paths: Record<IconName, ReactNode> = {
-    arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
-    calendar: (
-      <>
-        <rect x="3.5" y="5" width="17" height="15" rx="2" />
-        <path d="M7.5 3v4M16.5 3v4M4 9.5h16" />
-      </>
-    ),
-    check: <path d="m5 12 4 4L19 6" />,
-    clock: (
-      <>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M12 7v5l3 2" />
-      </>
-    ),
-    mail: (
-      <>
-        <rect x="3" y="5" width="18" height="14" rx="2" />
-        <path d="m4 7 8 6 8-6" />
-      </>
-    ),
-    pin: (
-      <>
-        <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" />
-        <circle cx="12" cy="10" r="2" />
-      </>
-    ),
-  };
-
-  return (
-    <svg
-      aria-hidden="true"
-      className="icon"
-      fill="none"
-      focusable="false"
-      viewBox="0 0 24 24"
-    >
-      {paths[name]}
-    </svg>
-  );
-}
-
-function BrandMark() {
   return (
     <span aria-hidden="true" className="brand-mark">
       <span />
@@ -80,25 +48,49 @@ function SectionHeading({
 }
 
 export function TenantHeader({ tenant }: { tenant: TenantConfig }) {
+  const navigation = tenant.navigation.filter((item) => {
+    if (item.module === "booking") {
+      return tenant.booking.enabled && tenant.services.length > 0;
+    }
+    if (item.module === "books") {
+      return tenant.modules.books && tenant.publications.books.length > 0;
+    }
+    if (item.module === "articles") {
+      return tenant.modules.articles && tenant.publications.articles.length > 0;
+    }
+    return true;
+  });
+  const canRequestAppointments = tenant.booking.enabled && tenant.services.length > 0;
+
   return (
     <header className="site-header">
       <div className="header-inner">
         <Link aria-label={`${tenant.brand.name} home`} className="brand" href="#top">
-          <BrandMark />
+          <BrandMark tenant={tenant} />
           <span className="brand-name">{tenant.brand.shortName}</span>
         </Link>
 
         <nav aria-label="Main navigation" className="desktop-nav">
-          {tenant.navigation.map((item) => (
+          {navigation.map((item) => (
             <Link href={item.href} key={item.href}>
               {item.label}
             </Link>
           ))}
         </nav>
 
-        <Link className="button button-small header-cta" href="#booking">
-          Request a visit <Icon name="arrow" />
-        </Link>
+        {canRequestAppointments ? (
+          <Link
+            aria-label="Request an appointment"
+            className="button button-small header-cta"
+            href="#booking"
+          >
+            <span className="header-cta-label">Request a visit</span> <Icon name="arrow" />
+          </Link>
+        ) : (
+          <a className="button button-small header-cta" href={`mailto:${tenant.contact.appointmentsEmail}`}>
+            Contact practice
+          </a>
+        )}
 
         <details className="mobile-nav">
           <summary aria-label="Open navigation menu">
@@ -109,7 +101,7 @@ export function TenantHeader({ tenant }: { tenant: TenantConfig }) {
             </span>
           </summary>
           <nav aria-label="Mobile navigation" className="mobile-nav-panel">
-            {tenant.navigation.map((item) => (
+            {navigation.map((item) => (
               <Link href={item.href} key={item.href}>
                 {item.label}
               </Link>
@@ -122,6 +114,8 @@ export function TenantHeader({ tenant }: { tenant: TenantConfig }) {
 }
 
 export function DoctorHero({ tenant }: { tenant: TenantConfig }) {
+  const canRequestAppointments = tenant.booking.enabled && tenant.services.length > 0;
+
   return (
     <section aria-labelledby="hero-title" className="hero-section" id="top">
       <div className="hero-copy">
@@ -132,13 +126,19 @@ export function DoctorHero({ tenant }: { tenant: TenantConfig }) {
         <h1 id="hero-title">
           Care that feels <em>clear,</em> calm, and personal.
         </h1>
-        <p className="hero-description">{tenant.profile.introduction}</p>
+        <p className="hero-description">{tenant.profile.biography}</p>
         <div className="hero-actions">
-          <Link className="button" href="#booking">
-            Request an appointment <Icon name="arrow" />
-          </Link>
+          {canRequestAppointments ? (
+            <Link className="button" href="#booking">
+              Request an appointment <Icon name="arrow" />
+            </Link>
+          ) : (
+            <a className="button" href={`mailto:${tenant.contact.appointmentsEmail}`}>
+              Contact the practice <Icon name="arrow" />
+            </a>
+          )}
           <Link className="text-link" href="#doctor">
-            Meet {tenant.profile.name.split(" ").slice(-2).join(" ")}
+            Meet {tenant.profile.name}
             <span aria-hidden="true">↓</span>
           </Link>
         </div>
@@ -153,17 +153,18 @@ export function DoctorHero({ tenant }: { tenant: TenantConfig }) {
       <div className="hero-artwork">
         <div className="portrait-frame">
           <Image
-            alt="Illustration of a doctor in a white coat"
+            alt={tenant.profile.photo.alt}
             className="doctor-portrait"
-            height={740}
+            height={tenant.profile.photo.height}
             priority
             sizes="(max-width: 760px) 90vw, 46vw"
-            src={tenant.brand.portrait}
-            width={620}
+            src={tenant.profile.photo.src}
+            unoptimized
+            width={tenant.profile.photo.width}
           />
           <div className="portrait-caption">
             <span className="portrait-caption-mark">
-              <BrandMark />
+              <BrandMark tenant={tenant} />
             </span>
             <div>
               <p>{tenant.profile.name}</p>
@@ -191,34 +192,9 @@ export function DoctorHero({ tenant }: { tenant: TenantConfig }) {
   );
 }
 
-export function AppointmentCTA({ tenant }: { tenant: TenantConfig }) {
-  return (
-    <section aria-labelledby="booking-title" className="booking-section" id="booking">
-      <div className="booking-intro">
-        <span aria-hidden="true" className="booking-icon">
-          <Icon name="calendar" />
-        </span>
-        <div>
-          <p className="eyebrow">A good first step</p>
-          <h2 id="booking-title">{tenant.availability.heading}</h2>
-          <p>{tenant.availability.schedule}</p>
-        </div>
-      </div>
-      <div className="booking-action">
-        <a
-          aria-label={`Email ${tenant.brand.name} to request an appointment`}
-          className="button button-light"
-          href={`mailto:${tenant.contact.appointmentsEmail}?subject=Appointment%20request`}
-        >
-          Request a time <Icon name="arrow" />
-        </a>
-        <span>{tenant.availability.note}</span>
-      </div>
-    </section>
-  );
-}
-
 export function ServiceSection({ tenant }: { tenant: TenantConfig }) {
+  if (tenant.services.length === 0) return null;
+
   return (
     <section aria-labelledby="services-title" className="section services-section" id="services">
       <div className="services-heading-row">
@@ -238,27 +214,37 @@ export function ServiceSection({ tenant }: { tenant: TenantConfig }) {
           <article className="service-card" key={service.id}>
             <div className="service-card-top">
               <span className="service-number">0{index + 1}</span>
-              <span className="service-mode">{service.mode}</span>
+              <span className="service-mode">
+                {service.mode === "online" ? "Online" : "At the chamber"}
+              </span>
             </div>
             <h3>{service.title}</h3>
             <p className="service-description">{service.description}</p>
             <div className="service-meta">
               <div>
                 <span>Sample fee</span>
-                <strong>{service.fee}</strong>
+                <strong>
+                  {new Intl.NumberFormat(tenant.locale, {
+                    style: "currency",
+                    currency: service.fee.currency,
+                    maximumFractionDigits: 0,
+                  }).format(service.fee.amount)}
+                </strong>
               </div>
               <div>
                 <span>Visit length</span>
-                <strong>{service.duration}</strong>
+                <strong>About {service.durationMinutes} minutes</strong>
               </div>
             </div>
-            <Link
-              aria-label={`Request an appointment for ${service.title}`}
-              className="service-link"
-              href="#booking"
-            >
-              Request this visit <Icon name="arrow" />
-            </Link>
+            {tenant.booking.enabled && tenant.services.length > 0 ? (
+              <Link
+                aria-label={`Request an appointment for ${service.title}`}
+                className="service-link"
+                href="#booking"
+              >
+                Request this visit <Icon name="arrow" />
+              </Link>
+            ) : null}
           </article>
         ))}
       </div>
@@ -276,34 +262,47 @@ export function DoctorProfile({ tenant }: { tenant: TenantConfig }) {
           id="doctor-title"
           title="Care begins with a conversation."
         />
-        <p className="profile-introduction">{tenant.profile.introduction}</p>
+        <p className="profile-introduction">{tenant.profile.biography}</p>
         <div className="credential-list">
           {tenant.profile.credentials.map((item) => (
-            <div className="credential-item" key={item.label}>
-              <span aria-hidden="true" className="credential-check">
-                <Icon name="check" />
+            <div className="credential-item" key={item.id}>
+              <span
+                className={`credential-status credential-status-${item.verificationStatus}`}
+              >
+                {item.verificationStatus === "verified" ? <Icon name="check" /> : null}
+                {item.verificationStatus === "verified"
+                  ? "Verified"
+                  : item.verificationStatus === "unverified"
+                    ? "Unverified"
+                    : "Pending verification"}
               </span>
               <div>
-                <strong>{item.label}</strong>
-                <span>{item.value}</span>
+                <strong>{item.category}</strong>
+                <span>{item.details}</span>
+                {item.issuingBody ? <span>{item.issuingBody}</span> : null}
+                {item.registrationNumber ? (
+                  <span>Registration number: {item.registrationNumber}</span>
+                ) : null}
               </div>
             </div>
           ))}
         </div>
-        <Link className="text-link" href="#booking">
-          Take the first step <Icon name="arrow" />
-        </Link>
+        {tenant.booking.enabled && tenant.services.length > 0 ? (
+          <Link className="text-link" href="#booking">
+            Take the first step <Icon name="arrow" />
+          </Link>
+        ) : null}
       </div>
       <aside className="profile-aside">
         <p className="eyebrow profile-approach-label">A thoughtful approach</p>
         <p className="profile-quote">Start with a conversation. Leave with a clear next step.</p>
         <div className="profile-signoff">
           <span className="profile-signoff-mark">
-            <BrandMark />
+            <BrandMark tenant={tenant} />
           </span>
           <div>
             <strong>Appointment-based care</strong>
-            <span>In-person and online consultations</span>
+            <span>{tenant.services.map((service) => service.title).join(" · ")}</span>
           </div>
         </div>
         <span aria-hidden="true" className="profile-decoration" />
@@ -317,12 +316,12 @@ export function VisitSteps() {
     {
       number: "01",
       title: "Choose your visit",
-      description: "Decide whether an in-person or online consultation suits you.",
+      description: "Choose an in-person or online consultation and a preferred time.",
     },
     {
       number: "02",
       title: "Send a request",
-      description: "Share a preferred time with the practice by email.",
+      description: "Share only your name and contact number.",
     },
     {
       number: "03",
@@ -336,7 +335,7 @@ export function VisitSteps() {
       <div className="section steps-section-inner">
         <SectionHeading
           centered
-          description="A straightforward way to get started—without creating an account."
+          description="The practice will confirm a time before any appointment is booked."
           eyebrow="What to expect"
           id="steps-title"
           title="Three simple steps."
@@ -365,10 +364,7 @@ export function VisitSection({ tenant }: { tenant: TenantConfig }) {
           eyebrow="Find us"
           title="A clear next step, wherever you are."
         />
-        <a
-          className="button"
-          href={`mailto:${tenant.contact.appointmentsEmail}?subject=Chamber%20details`}
-        >
+        <a className="button" href={`mailto:${tenant.contact.appointmentsEmail}?subject=Chamber%20details`}>
           Ask for chamber details <Icon name="arrow" />
         </a>
       </div>
@@ -406,6 +402,32 @@ export function VisitSection({ tenant }: { tenant: TenantConfig }) {
           >
             <Icon name="mail" /> {tenant.contact.appointmentsEmail}
           </a>
+          {tenant.contact.phone ? (
+            <a className="location-email" href={`tel:${tenant.contact.phone}`}>
+              <Icon name="clock" /> {tenant.contact.phone}
+            </a>
+          ) : null}
+          {tenant.chamber.directionsUrl ? (
+            <a
+              className="location-email"
+              href={tenant.chamber.directionsUrl}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <Icon name="pin" /> Directions
+            </a>
+          ) : null}
+          {tenant.contact.socialLinks.map((socialLink) => (
+            <a
+              className="location-email"
+              href={socialLink.href}
+              key={socialLink.label}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {socialLink.label}
+            </a>
+          ))}
         </div>
       </div>
     </section>
@@ -417,18 +439,21 @@ export function TenantFooter({ tenant }: { tenant: TenantConfig }) {
     <footer className="site-footer">
       <div className="footer-main">
         <Link aria-label={`${tenant.brand.name} home`} className="brand footer-brand" href="#top">
-          <BrandMark />
+          <BrandMark tenant={tenant} />
           <span className="brand-name">{tenant.brand.shortName}</span>
         </Link>
         <p className="footer-note">
           Thoughtful care starts with a conversation. Contact the practice to request a visit.
         </p>
-        <a
-          className="footer-contact"
-          href={`mailto:${tenant.contact.appointmentsEmail}?subject=Appointment%20request`}
-        >
-          Request an appointment <Icon name="arrow" />
-        </a>
+        {tenant.booking.enabled && tenant.services.length > 0 ? (
+          <a className="footer-contact" href="#booking">
+            Request an appointment <Icon name="arrow" />
+          </a>
+        ) : (
+          <a className="footer-contact" href={`mailto:${tenant.contact.appointmentsEmail}`}>
+            Contact the practice <Icon name="arrow" />
+          </a>
+        )}
       </div>
       <div className="footer-bottom">
         <span>© {tenant.brand.name}</span>
@@ -438,5 +463,117 @@ export function TenantFooter({ tenant }: { tenant: TenantConfig }) {
         <Link href="#top">Back to top ↑</Link>
       </div>
     </footer>
+  );
+}
+
+function PublicationCard({
+  publication,
+  kind,
+  locale,
+}: {
+  publication: Publication;
+  kind: "book" | "article";
+  locale: string;
+}) {
+  return (
+    <article className={`publication-card publication-card-${kind}`}>
+      {kind === "book" ? (
+        <div className="publication-cover">
+          {publication.cover ? (
+            <Image
+              alt={publication.cover.alt}
+              className="publication-cover-image"
+              height={publication.cover.height}
+              src={publication.cover.src}
+              unoptimized
+              width={publication.cover.width}
+            />
+          ) : (
+            <div aria-hidden="true" className="publication-cover-fallback">
+              <span>Publication</span>
+              <strong>{publication.title}</strong>
+              <span>{publication.author}</span>
+            </div>
+          )}
+          {publication.featured ? <span className="featured-label">Featured</span> : null}
+        </div>
+      ) : null}
+      <div className="publication-copy">
+        {kind === "article" ? <p className="eyebrow">Article</p> : null}
+        <h3>{publication.title}</h3>
+        <p className="publication-byline">By {publication.author}</p>
+        <p className="publication-description">{publication.description}</p>
+        {publication.publicationDate ? (
+          <time className="publication-date" dateTime={publication.publicationDate}>
+            {new Date(`${publication.publicationDate}T12:00:00`).toLocaleDateString(locale, {
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+            })}
+          </time>
+        ) : null}
+        {publication.purchaseUrl ? (
+          <a
+            className="publication-link"
+            href={publication.purchaseUrl}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {kind === "book" ? "View purchase options" : "Read article"}{" "}
+            <Icon name="arrow" />
+          </a>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+export function PublicationsSection({ tenant }: { tenant: TenantConfig }) {
+  if (!tenant.modules.books || tenant.publications.books.length === 0) return null;
+
+  return (
+    <section aria-labelledby="publications-title" className="section publications-section">
+      <SectionHeading
+        description="Books and publications shared by the practice."
+        eyebrow="From the practice"
+        id="publications-title"
+        title="Books &amp; publications"
+      />
+      <div className="publication-grid">
+        {tenant.publications.books.map((publication) => (
+          <PublicationCard
+            key={publication.id}
+            kind="book"
+            locale={tenant.locale}
+            publication={publication}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function ArticlesSection({ tenant }: { tenant: TenantConfig }) {
+  if (!tenant.modules.articles || tenant.publications.articles.length === 0) return null;
+
+  return (
+    <section aria-labelledby="articles-title" className="section articles-section">
+      <SectionHeading
+        description="Educational writing from the practice."
+        eyebrow="Read & learn"
+        id="articles-title"
+        title="Articles"
+      />
+      <div className="article-grid">
+        {tenant.publications.articles.map((publication) => (
+          <PublicationCard
+            key={publication.id}
+            kind="article"
+            locale={tenant.locale}
+            publication={publication}
+          />
+        ))}
+      </div>
+    </section>
   );
 }

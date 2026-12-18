@@ -1,27 +1,21 @@
-import type { CSSProperties } from "react";
 import {
-  AppointmentCTA,
+  ArticlesSection,
   DoctorHero,
   DoctorProfile,
+  PublicationsSection,
   ServiceSection,
   TenantFooter,
   TenantHeader,
   VisitSection,
   VisitSteps,
 } from "./components/public-site";
+import { BookingRequest } from "./components/booking-request";
 import { tenantConfig } from "./tenant-config";
+import { getTenantThemeVariables } from "./tenant-theme";
 
 export default function Home() {
   return (
-    <div
-      className="site-shell"
-      style={
-        {
-          "--brand-primary": tenantConfig.brand.primary,
-          "--brand-accent": tenantConfig.brand.accent,
-        } as CSSProperties
-      }
-    >
+    <div className="site-shell" style={getTenantThemeVariables(tenantConfig)}>
       <TenantHeader tenant={tenantConfig} />
       <main>
         <div className="sample-notice" role="note">
@@ -29,18 +23,12 @@ export default function Home() {
           Preview only — sample profile, prices, and availability. Verify before publishing.
         </div>
         <DoctorHero tenant={tenantConfig} />
-        <AppointmentCTA tenant={tenantConfig} />
+        <BookingRequest tenant={tenantConfig} />
         <ServiceSection tenant={tenantConfig} />
         <DoctorProfile tenant={tenantConfig} />
-        <VisitSteps />
-        {tenantConfig.modules.books ? (
-          <section aria-label="Books and publications" className="optional-module">
-            <div className="section">
-              <p className="eyebrow">From the practice</p>
-              <h2>Books &amp; publications</h2>
-            </div>
-          </section>
-        ) : null}
+        {tenantConfig.booking.enabled && tenantConfig.services.length > 0 ? <VisitSteps /> : null}
+        <PublicationsSection tenant={tenantConfig} />
+        <ArticlesSection tenant={tenantConfig} />
         <VisitSection tenant={tenantConfig} />
       </main>
       <TenantFooter tenant={tenantConfig} />
