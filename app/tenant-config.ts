@@ -1,3 +1,8 @@
+import {
+  parseIanaTimeZone,
+  type IanaTimeZone,
+} from "./services/api-contracts";
+
 export type TenantImage = {
   src: string;
   alt: string;
@@ -36,7 +41,6 @@ export type Publication = {
 
 export type TenantConfig = {
   identity: {
-    tenantId: string;
     doctorId: string;
   };
   locale: string;
@@ -76,7 +80,7 @@ export type TenantConfig = {
     heading: string;
     schedule: string;
     note: string;
-    timeZone: string;
+    timeZone: IanaTimeZone;
   };
   chamber: {
     name: string;
@@ -102,10 +106,12 @@ export type TenantConfig = {
 };
 
 // Preview-only values. Replace this object with validated, tenant-scoped data before launch.
+const previewTimeZone = parseIanaTimeZone("Asia/Dhaka");
+if (!previewTimeZone) throw new Error("Invalid preview IANA time zone configuration.");
+
 export const tenantConfig = {
-  // Preview identifiers only. Production scope must come from trusted server-side tenant resolution.
+  // Preview doctor reference only. It does not prove authorization or tenant membership.
   identity: {
-    tenantId: "preview-tenant",
     doctorId: "preview-doctor",
   },
   locale: "en-BD",
@@ -188,7 +194,7 @@ export const tenantConfig = {
     heading: "Request an appointment",
     schedule: "Example hours: Monday–Friday, 10:00 am–4:00 pm",
     note: "Mock slots for preview only. Times are not live or reserved.",
-    timeZone: "Asia/Dhaka",
+    timeZone: previewTimeZone,
   },
   chamber: {
     name: "Chamber details",

@@ -1,11 +1,7 @@
-export type AvailabilityRequest = {
-  tenantId: string;
-  doctorId: string;
-  serviceId: string;
-  requestedDate: string;
-  timeZone: string;
-  slotDurationMinutes: number;
-};
+import type { AvailabilityLookupRequest } from "./api-contracts";
+
+export type { IanaTimeZone } from "./api-contracts";
+export type AvailabilityRequest = AvailabilityLookupRequest;
 
 export type AvailabilitySlot = {
   id: string;
@@ -13,8 +9,8 @@ export type AvailabilitySlot = {
   status: "available" | "unavailable";
 };
 
-// Identifiers are request context, not proof of tenant authorization; production must resolve
-// the tenant from a trusted host and authorize the doctor on the server.
+// Doctor/service IDs are selection references. Tenant scope must come from a trusted host,
+// and the server must verify that both references belong to that tenant.
 export interface AvailabilityService {
   getSlots(request: AvailabilityRequest, signal: AbortSignal): Promise<AvailabilitySlot[]>;
 }

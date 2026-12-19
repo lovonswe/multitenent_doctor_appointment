@@ -62,12 +62,10 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
     mockAvailabilityService
       .getSlots(
         {
-          tenantId: tenant.identity.tenantId,
           doctorId: tenant.identity.doctorId,
           serviceId: state.serviceId,
           requestedDate: state.date,
           timeZone: tenant.availability.timeZone,
-          slotDurationMinutes: selectedService.durationMinutes,
         },
         controller.signal,
       )
@@ -89,7 +87,6 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
     selectedService,
     tenant.availability.timeZone,
     tenant.identity.doctorId,
-    tenant.identity.tenantId,
   ]);
 
   useEffect(() => {

@@ -10,12 +10,10 @@ const { mockAvailabilityService } = require("./availability.ts");
 globalThis.window ??= globalThis;
 
 const request = {
-  tenantId: "preview-tenant",
   doctorId: "preview-doctor",
   serviceId: "in-person",
   requestedDate: "2026-04-15",
   timeZone: "Asia/Dhaka",
-  slotDurationMinutes: 30,
 };
 
 test("mock availability returns labeled available and unavailable fixture slots", async () => {

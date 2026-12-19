@@ -1,37 +1,10 @@
-export type PatientBookingDetails = {
-  name: string;
-  phone: string;
-};
+import type { PatientBookingInput } from "./api-contracts";
+
+export type { ApiProblem, ApiProblemCode } from "./api-contracts";
+
+export type PatientBookingDetails = PatientBookingInput;
 
 export type BookingFieldErrors = Partial<Record<keyof PatientBookingDetails, string>>;
-
-export type AppointmentSubmissionRequest = {
-  tenantId: string;
-  doctorId: string;
-  patient: PatientBookingDetails;
-  consultationServiceId: string;
-  selectedSlot: {
-    slotId: string;
-    requestedDate: string;
-    timeZone: string;
-    durationMinutes: number;
-  };
-  idempotencyKey: string;
-};
-
-export type AppointmentSubmissionResult = {
-  status: "pending_confirmation" | "confirmed" | "rejected";
-  appointmentReference: string;
-};
-
-// Implementations must verify tenant/doctor scope server-side, revalidate the slot,
-// reserve it atomically, and honor the idempotency key. No implementation is configured.
-export interface AppointmentSubmissionService {
-  submit(
-    request: AppointmentSubmissionRequest,
-    signal?: AbortSignal,
-  ): Promise<AppointmentSubmissionResult>;
-}
 
 export function validatePatientBookingDetails(
   details: PatientBookingDetails,
