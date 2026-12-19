@@ -677,6 +677,10 @@ p {
   border-color: #a83232;
 }
 
+.booking-field select[aria-invalid="true"] {
+  border-color: #a83232;
+}
+
 .booking-field input:focus-visible,
 .booking-field select:focus-visible {
   outline-color: var(--brand-primary-text, #174f4b);
@@ -696,14 +700,14 @@ p {
 .time-slot-field legend span {
   margin-left: 6px;
   color: #697670;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 
 .field-help {
   margin: 0 0 11px;
   color: #56645e;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.55;
 }
 
@@ -714,7 +718,7 @@ p {
   border-radius: 3px;
   background: #f3f5f2;
   color: #44524c;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .slot-error {
@@ -732,13 +736,13 @@ p {
 
 .inline-retry,
 .back-link {
-  min-height: 40px;
+  min-height: 44px;
   border: 0;
   background: transparent;
   color: #174f4b;
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -772,7 +776,7 @@ p {
 
 .time-slot small {
   color: #53615b;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .time-slot:hover:not(:disabled),
@@ -795,7 +799,7 @@ p {
 .form-error {
   margin: 0;
   color: #8d2929;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -832,7 +836,13 @@ p {
 .booking-step-heading p {
   margin: 0 0 6px;
   color: #53615b;
-  font-size: 13px;
+  font-size: 14px;
+}
+
+.booking-step-heading h3:focus,
+.booking-success h3:focus {
+  outline: 2px solid var(--brand-primary-text, #174f4b);
+  outline-offset: 4px;
 }
 
 .booking-review {
@@ -843,7 +853,7 @@ p {
 
 .booking-review .eyebrow {
   margin-bottom: 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .booking-summary {
@@ -861,7 +871,7 @@ p {
 .booking-summary dt,
 .booking-summary dd {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -879,7 +889,7 @@ p {
 .success-disclaimer {
   margin: 0;
   color: #535f5a;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -894,7 +904,7 @@ p {
   border-radius: 20px;
   background: #fff1dc;
   color: #573e19;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -1151,13 +1161,14 @@ p {
   min-height: 300px;
   padding: 36px 34px 28px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--brand-secondary, #edf2ed) 30%, #fff);
+  background: var(--brand-secondary, #edf2ed);
 }
 
 .profile-approach-label {
   position: relative;
   z-index: 1;
   margin-bottom: 12px;
+  color: #35514a;
 }
 
 .profile-quote {
@@ -1189,7 +1200,7 @@ p {
 .profile-signoff strong {
   margin-bottom: 4px;
   color: #354a44;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .profile-decoration {

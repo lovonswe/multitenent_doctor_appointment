@@ -1,36 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  mockAvailabilityService,
-  type AvailabilitySlot,
-} from "../services/availability";
+import { useEffect, useReducer, useRef, type FormEvent } from "react";
+import { mockAvailabilityService } from "../services/availability";
 import {
   formatServiceFee,
+  isDateWithinBookingWindow,
   validatePatientBookingDetails,
-  type PatientBookingDetails,
 } from "../services/booking";
-import type { ConsultationService, TenantConfig } from "../tenant-config";
+import {
+  bookingFlowReducer,
+  createInitialBookingState,
+} from "../services/booking-state";
+import type { TenantConfig } from "../tenant-config";
 import { Icon } from "../_components/icon";
-
-type AvailabilityState = "idle" | "loading" | "ready" | "empty" | "error";
-type BookingStep = "selection" | "details" | "preview";
-
-type BookingPreview = PatientBookingDetails & {
-  date: string;
-  service: ConsultationService;
-  slot: AvailabilitySlot;
-};
 
 function localDateValue(date: Date): string {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 10);
-}
-
-function addDays(date: string, days: number): string {
-  const result = new Date(`${date}T12:00:00`);
-  result.setDate(result.getDate() + days);
-  return localDateValue(result);
 }
 
 function formatBookingDate(date: string, locale: string): string {
@@ -43,107 +29,153 @@ function formatBookingDate(date: string, locale: string): string {
 }
 
 export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
-  const [serviceId, setServiceId] = useState(tenant.services[0]?.id ?? "");
-  const [date, setDate] = useState("");
-  const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
-  const [availabilityState, setAvailabilityState] = useState<AvailabilityState>("idle");
-  const [retryCount, setRetryCount] = useState(0);
-  const [selectedSlotId, setSelectedSlotId] = useState("");
-  const [step, setStep] = useState<BookingStep>("selection");
-  const [patient, setPatient] = useState<PatientBookingDetails>({ name: "", phone: "" });
-  const [patientErrors, setPatientErrors] = useState<
-    Partial<Record<keyof PatientBookingDetails, string>>
-  >({});
-  const [selectionError, setSelectionError] = useState("");
-  const [preview, setPreview] = useState<BookingPreview | null>(null);
+  const [state, dispatch] = useReducer(
+    bookingFlowReducer,
+    tenant.services[0]?.id ?? "",
+    createInitialBookingState,
+  );
   const submissionLock = useRef(false);
+  const focusPatientErrorsRef = useRef(false);
   const stageHeadingRef = useRef<HTMLHeadingElement>(null);
-  const selectedService = tenant.services.find((service) => service.id === serviceId);
-  const selectedSlot = slots.find(
-    (slot) => slot.id === selectedSlotId && slot.status === "available",
+  const serviceSelectRef = useRef<HTMLSelectElement>(null);
+  const patientNameRef = useRef<HTMLInputElement>(null);
+  const patientPhoneRef = useRef<HTMLInputElement>(null);
+  const previousStepRef = useRef(state.step);
+  const selectedService = tenant.services.find((service) => service.id === state.serviceId);
+  const selectedSlot = state.slots.find(
+    (slot) => slot.id === state.selectedSlotId && slot.status === "available",
   );
 
   useEffect(() => {
-    if (!serviceId || !date) return;
+    if (
+      !state.serviceId ||
+      !selectedService ||
+      !state.date ||
+      state.availabilityState !== "loading"
+    ) {
+      return;
+    }
 
     const controller = new AbortController();
+    const requestId = state.availabilityRequestId;
 
     mockAvailabilityService
-      .getSlots({ serviceId, date }, controller.signal)
+      .getSlots(
+        {
+          tenantId: tenant.identity.tenantId,
+          doctorId: tenant.identity.doctorId,
+          serviceId: state.serviceId,
+          requestedDate: state.date,
+          timeZone: tenant.availability.timeZone,
+          slotDurationMinutes: selectedService.durationMinutes,
+        },
+        controller.signal,
+      )
       .then((result) => {
         if (controller.signal.aborted) return;
-        setSlots(result);
-        setAvailabilityState(result.length > 0 ? "ready" : "empty");
+        dispatch({ type: "availabilityLoaded", requestId, slots: result });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setAvailabilityState("error");
+        dispatch({ type: "availabilityFailed", requestId });
       });
 
     return () => controller.abort();
-  }, [date, retryCount, serviceId]);
+  }, [
+    state.availabilityRequestId,
+    state.availabilityState,
+    state.date,
+    state.serviceId,
+    selectedService,
+    tenant.availability.timeZone,
+    tenant.identity.doctorId,
+    tenant.identity.tenantId,
+  ]);
 
   useEffect(() => {
-    if (step !== "selection") stageHeadingRef.current?.focus();
-  }, [step]);
+    if (previousStepRef.current === state.step) return;
+    previousStepRef.current = state.step;
+    if (state.step === "selection") serviceSelectRef.current?.focus();
+    else stageHeadingRef.current?.focus();
+  }, [state.step]);
+
+  useEffect(() => {
+    if (!focusPatientErrorsRef.current) return;
+    focusPatientErrorsRef.current = false;
+    if (state.patientErrors.name) patientNameRef.current?.focus();
+    else if (state.patientErrors.phone) patientPhoneRef.current?.focus();
+  }, [state.patientErrors]);
 
   function handleSelectionContinue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const today = localDateValue(new Date());
-    const latestBookableDate = addDays(today, tenant.booking.maximumDaysAhead);
 
     if (!selectedService) {
-      setSelectionError("Select a consultation type to continue.");
+      dispatch({
+        type: "selectionFailed",
+        field: "service",
+        message: "Select a consultation type to continue.",
+      });
       return;
     }
 
-    if (!date || date < today || date > latestBookableDate) {
-      setSelectionError("Choose a date within the available booking period.");
+    if (!isDateWithinBookingWindow(state.date, today, tenant.booking.maximumDaysAhead)) {
+      dispatch({
+        type: "selectionFailed",
+        field: "date",
+        message: "Choose a date within the available booking period.",
+      });
       return;
     }
 
     if (!selectedSlot) {
-      setSelectionError("Choose one of the available sample times.");
+      dispatch({
+        type: "selectionFailed",
+        field: "slot",
+        message: "Choose one of the available sample times.",
+      });
       return;
     }
 
-    setSelectionError("");
-    setStep("details");
+    dispatch({ type: "selectionContinued" });
   }
 
-  function handlePatientChange(field: keyof PatientBookingDetails, value: string) {
-    setPatient((current) => ({ ...current, [field]: value }));
-    setPatientErrors((current) => ({ ...current, [field]: undefined }));
+  function handlePatientChange(field: "name" | "phone", value: string) {
+    dispatch({ type: "patientChanged", field, value });
   }
 
   function handlePreviewSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submissionLock.current) return;
 
-    const errors = validatePatientBookingDetails(patient);
-    setPatientErrors(errors);
+    const errors = validatePatientBookingDetails(state.patient);
+    dispatch({ type: "patientValidationFailed", errors });
 
-    if (Object.keys(errors).length > 0) return;
-    if (!selectedService || !selectedSlot || !date) return;
+    if (Object.keys(errors).length > 0) {
+      focusPatientErrorsRef.current = true;
+      return;
+    }
+    if (!selectedService || !selectedSlot || !state.date) return;
 
     submissionLock.current = true;
-    setPreview({
-      name: patient.name.trim(),
-      phone: patient.phone.trim(),
-      date,
-      service: selectedService,
-      slot: selectedSlot,
+    dispatch({
+      type: "previewCreated",
+      preview: {
+        name: state.patient.name.trim(),
+        phone: state.patient.phone.trim(),
+        date: state.date,
+        service: selectedService,
+        slot: selectedSlot,
+      },
     });
-    setStep("preview");
   }
 
   function resetPreview() {
     submissionLock.current = false;
-    setPreview(null);
-    setStep("selection");
-    setPatient({ name: "", phone: "" });
-    setPatientErrors({});
-    setSelectionError("");
+    dispatch({
+      type: "reset",
+      initialServiceId: tenant.services[0]?.id ?? "",
+    });
   }
 
   if (!tenant.booking.enabled || tenant.services.length === 0) return null;
@@ -166,7 +198,7 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
       </div>
 
       <div className="booking-panel">
-        {step === "preview" && preview ? (
+        {state.step === "preview" && state.preview ? (
           <div aria-live="polite" className="booking-success" role="status">
             <span className="pending-badge">Pending confirmation · Preview only</span>
             <h3 ref={stageHeadingRef} tabIndex={-1}>Request preview created</h3>
@@ -177,31 +209,31 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
             <dl className="booking-summary">
               <div>
                 <dt>Consultation</dt>
-                <dd>{preview.service.title}</dd>
+                <dd>{state.preview.service.title}</dd>
               </div>
               <div>
                 <dt>Date &amp; time</dt>
                 <dd>
-                  {formatBookingDate(preview.date, tenant.locale)} · {preview.slot.time}
+                  {formatBookingDate(state.preview.date, tenant.locale)} · {state.preview.slot.time}
                 </dd>
               </div>
               <div>
                 <dt>Sample fee</dt>
                 <dd>
                   {formatServiceFee(
-                    preview.service.fee.amount,
-                    preview.service.fee.currency,
+                    state.preview.service.fee.amount,
+                    state.preview.service.fee.currency,
                     tenant.locale,
                   )}
                 </dd>
               </div>
               <div>
                 <dt>Patient</dt>
-                <dd>{preview.name}</dd>
+                <dd>{state.preview.name}</dd>
               </div>
               <div>
                 <dt>Contact number</dt>
-                <dd>{preview.phone}</dd>
+                <dd>{state.preview.phone}</dd>
               </div>
             </dl>
             <button className="button booking-secondary-button" onClick={resetPreview} type="button">
@@ -211,10 +243,10 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
         ) : (
           <>
             <ol aria-label="Appointment request steps" className="booking-progress">
-              <li aria-current={step === "selection" ? "step" : undefined}>
+              <li aria-current={state.step === "selection" ? "step" : undefined}>
                 <span>1</span> Visit
               </li>
-              <li aria-current={step === "details" ? "step" : undefined}>
+              <li aria-current={state.step === "details" ? "step" : undefined}>
                 <span>2</span> Details
               </li>
               <li>
@@ -222,21 +254,22 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
               </li>
             </ol>
 
-            {step === "selection" ? (
+            {state.step === "selection" ? (
               <form className="booking-form" noValidate onSubmit={handleSelectionContinue}>
                 <div className="booking-fields-row">
                   <div className="booking-field">
                     <label htmlFor="consultation-type">Consultation type</label>
                     <select
+                      aria-describedby={
+                        state.selectionError ? "booking-selection-error" : undefined
+                      }
+                      aria-invalid={state.selectionErrorField === "service"}
                       id="consultation-type"
+                      ref={serviceSelectRef}
                       onChange={(event) => {
-                        setServiceId(event.target.value);
-                        setSlots([]);
-                        setSelectedSlotId("");
-                        setSelectionError("");
-                        setAvailabilityState(date ? "loading" : "idle");
+                        dispatch({ type: "serviceChanged", serviceId: event.target.value });
                       }}
-                      value={serviceId}
+                      value={state.serviceId}
                     >
                       {tenant.services.map((service) => (
                         <option key={service.id} value={service.id}>
@@ -248,24 +281,31 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                   </div>
                   <div className="booking-field">
                     <label htmlFor="preferred-date">Preferred date</label>
+                    <p className="field-help" id="date-help">
+                      Choose a date within the next {tenant.booking.maximumDaysAhead} days.
+                    </p>
                     <input
+                      aria-describedby={
+                        state.selectionError
+                          ? "date-help booking-selection-error"
+                          : "date-help"
+                      }
+                      aria-invalid={state.selectionErrorField === "date"}
                       id="preferred-date"
                       onChange={(event) => {
-                        setDate(event.target.value);
-                        setSlots([]);
-                        setSelectedSlotId("");
-                        setSelectionError("");
-                        setAvailabilityState(event.target.value ? "loading" : "idle");
+                        dispatch({ type: "dateChanged", date: event.target.value });
                       }}
                       type="date"
-                      value={date}
+                      value={state.date}
                     />
                   </div>
                 </div>
 
                 <fieldset
-                  aria-describedby="slot-help"
-                  aria-invalid={Boolean(selectionError && !selectedSlot)}
+                  aria-describedby={
+                    state.selectionError ? "slot-help booking-selection-error" : "slot-help"
+                  }
+                  aria-invalid={state.selectionErrorField === "slot"}
                   className="time-slot-field"
                 >
                   <legend>
@@ -274,22 +314,21 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                   <p className="field-help" id="slot-help">
                     Select a date to view example slots. Unavailable times cannot be selected.
                   </p>
-                  {availabilityState === "idle" ? (
+                  {state.availabilityState === "idle" ? (
                     <p className="slot-message">Choose a date to view sample availability.</p>
                   ) : null}
-                  {availabilityState === "loading" ? (
+                  {state.availabilityState === "loading" ? (
                     <p aria-live="polite" className="slot-message" role="status">
                       Loading sample times…
                     </p>
                   ) : null}
-                  {availabilityState === "error" ? (
+                  {state.availabilityState === "error" ? (
                     <div className="slot-error" role="alert">
                       <p>Sample times could not be loaded.</p>
                       <button
                         className="inline-retry"
                         onClick={() => {
-                          setAvailabilityState("loading");
-                          setRetryCount((count) => count + 1);
+                          dispatch({ type: "availabilityRetry" });
                         }}
                         type="button"
                       >
@@ -297,21 +336,20 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                       </button>
                     </div>
                   ) : null}
-                  {availabilityState === "empty" ? (
+                  {state.availabilityState === "empty" ? (
                     <p className="slot-message">No sample times are available for this date.</p>
                   ) : null}
-                  {availabilityState === "ready" ? (
+                  {state.availabilityState === "ready" ? (
                     <div className="time-slot-grid">
-                      {slots.map((slot) => (
+                      {state.slots.map((slot) => (
                         <button
                           aria-label={`${slot.time}, ${slot.status}`}
-                          aria-pressed={selectedSlotId === slot.id}
-                          className={`time-slot${selectedSlotId === slot.id ? " time-slot-selected" : ""}`}
+                          aria-pressed={state.selectedSlotId === slot.id}
+                          className={`time-slot${state.selectedSlotId === slot.id ? " time-slot-selected" : ""}`}
                           disabled={slot.status === "unavailable"}
                           key={slot.id}
                           onClick={() => {
-                            setSelectedSlotId(slot.id);
-                            setSelectionError("");
+                            dispatch({ type: "slotSelected", slotId: slot.id });
                           }}
                           type="button"
                         >
@@ -323,9 +361,9 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                   ) : null}
                 </fieldset>
 
-                {selectionError ? (
+                {state.selectionError ? (
                   <p className="form-error" id="booking-selection-error" role="alert">
-                    {selectionError}
+                    {state.selectionError}
                   </p>
                 ) : null}
 
@@ -338,7 +376,7 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                 <div className="booking-step-heading">
                   <button
                     className="back-link"
-                    onClick={() => setStep("selection")}
+                    onClick={() => dispatch({ type: "backToSelection" })}
                     type="button"
                   >
                     <span aria-hidden="true">←</span> Change visit
@@ -350,18 +388,19 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                 <div className="booking-field">
                   <label htmlFor="patient-name">Patient name</label>
                   <input
-                    aria-describedby={patientErrors.name ? "patient-name-error" : undefined}
-                    aria-invalid={Boolean(patientErrors.name)}
+                    aria-describedby={state.patientErrors.name ? "patient-name-error" : undefined}
+                    aria-invalid={Boolean(state.patientErrors.name)}
                     autoComplete="name"
                     id="patient-name"
                     maxLength={100}
                     onChange={(event) => handlePatientChange("name", event.target.value)}
+                    ref={patientNameRef}
                     required
-                    value={patient.name}
+                    value={state.patient.name}
                   />
-                  {patientErrors.name ? (
+                  {state.patientErrors.name ? (
                     <span className="form-error" id="patient-name-error">
-                      {patientErrors.name}
+                      {state.patientErrors.name}
                     </span>
                   ) : null}
                 </div>
@@ -369,25 +408,26 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                 <div className="booking-field">
                   <label htmlFor="patient-phone">Phone number</label>
                   <input
-                    aria-describedby={patientErrors.phone ? "patient-phone-error" : undefined}
-                    aria-invalid={Boolean(patientErrors.phone)}
+                    aria-describedby={state.patientErrors.phone ? "patient-phone-error" : undefined}
+                    aria-invalid={Boolean(state.patientErrors.phone)}
                     autoComplete="tel"
                     id="patient-phone"
                     inputMode="tel"
                     maxLength={24}
                     onChange={(event) => handlePatientChange("phone", event.target.value)}
+                    ref={patientPhoneRef}
                     required
                     type="tel"
-                    value={patient.phone}
+                    value={state.patient.phone}
                   />
-                  {patientErrors.phone ? (
+                  {state.patientErrors.phone ? (
                     <span className="form-error" id="patient-phone-error">
-                      {patientErrors.phone}
+                      {state.patientErrors.phone}
                     </span>
                   ) : null}
                 </div>
 
-                {selectedService && selectedSlot && date ? (
+                {selectedService && selectedSlot && state.date ? (
                   <div aria-label="Appointment summary" className="booking-review">
                     <p className="eyebrow">Request summary</p>
                     <dl className="booking-summary">
@@ -398,7 +438,7 @@ export function BookingRequest({ tenant }: { tenant: TenantConfig }) {
                       <div>
                         <dt>Date &amp; time</dt>
                         <dd>
-                          {formatBookingDate(date, tenant.locale)} · {selectedSlot.time}
+                          {formatBookingDate(state.date, tenant.locale)} · {selectedSlot.time}
                         </dd>
                       </div>
                       <div>

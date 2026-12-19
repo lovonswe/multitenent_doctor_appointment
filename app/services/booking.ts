@@ -5,6 +5,34 @@ export type PatientBookingDetails = {
 
 export type BookingFieldErrors = Partial<Record<keyof PatientBookingDetails, string>>;
 
+export type AppointmentSubmissionRequest = {
+  tenantId: string;
+  doctorId: string;
+  patient: PatientBookingDetails;
+  consultationServiceId: string;
+  selectedSlot: {
+    slotId: string;
+    requestedDate: string;
+    timeZone: string;
+    durationMinutes: number;
+  };
+  idempotencyKey: string;
+};
+
+export type AppointmentSubmissionResult = {
+  status: "pending_confirmation" | "confirmed" | "rejected";
+  appointmentReference: string;
+};
+
+// Implementations must verify tenant/doctor scope server-side, revalidate the slot,
+// reserve it atomically, and honor the idempotency key. No implementation is configured.
+export interface AppointmentSubmissionService {
+  submit(
+    request: AppointmentSubmissionRequest,
+    signal?: AbortSignal,
+  ): Promise<AppointmentSubmissionResult>;
+}
+
 export function validatePatientBookingDetails(
   details: PatientBookingDetails,
 ): BookingFieldErrors {
@@ -22,6 +50,45 @@ export function validatePatientBookingDetails(
   }
 
   return errors;
+}
+
+function isCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+
+  const [, yearText, monthText, dayText] = match;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return (
+    date.getUTCFullYear() === Number(yearText) &&
+    date.getUTCMonth() === Number(monthText) - 1 &&
+    date.getUTCDate() === Number(dayText)
+  );
+}
+
+function addCalendarDays(value: string, days: number): string | null {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+export function isDateWithinBookingWindow(
+  requestedDate: string,
+  today: string,
+  maximumDaysAhead: number,
+): boolean {
+  if (
+    !isCalendarDate(requestedDate) ||
+    !isCalendarDate(today) ||
+    !Number.isInteger(maximumDaysAhead) ||
+    maximumDaysAhead < 0
+  ) {
+    return false;
+  }
+
+  const lastBookableDate = addCalendarDays(today, maximumDaysAhead);
+  return Boolean(
+    lastBookableDate && requestedDate >= today && requestedDate <= lastBookableDate,
+  );
 }
 
 export function formatServiceFee(amount: number, currency: string, locale: string): string {

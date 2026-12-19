@@ -1,6 +1,10 @@
 export type AvailabilityRequest = {
+  tenantId: string;
+  doctorId: string;
   serviceId: string;
-  date: string;
+  requestedDate: string;
+  timeZone: string;
+  slotDurationMinutes: number;
 };
 
 export type AvailabilitySlot = {
@@ -9,6 +13,8 @@ export type AvailabilitySlot = {
   status: "available" | "unavailable";
 };
 
+// Identifiers are request context, not proof of tenant authorization; production must resolve
+// the tenant from a trusted host and authorize the doctor on the server.
 export interface AvailabilityService {
   getSlots(request: AvailabilityRequest, signal: AbortSignal): Promise<AvailabilitySlot[]>;
 }
@@ -22,7 +28,7 @@ const previewSlots: AvailabilitySlot[] = [
   { id: "02-30", time: "2:30 pm", status: "unavailable" },
 ];
 
-// Local, clearly labeled fixture data. Replace this adapter with the authorized availability API.
+// Local fixture data only; it is not live or reserved. Production scope must be server-authorized.
 export const mockAvailabilityService: AvailabilityService = {
   async getSlots(_request, signal) {
     await new Promise<void>((resolve, reject) => {
